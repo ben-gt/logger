@@ -2,6 +2,7 @@
   "expo": {
     "name": "logger",
     "slug": "logger",
+    "scheme": "logger",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -13,17 +14,61 @@
       "backgroundColor": "#ffffff"
     },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.gnrl.logger",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "This app needs access to your location to log GPS coordinates.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "This app needs access to your location to log GPS coordinates.",
+        "NSMotionUsageDescription": "This app needs access to motion sensors to log accelerometer and gyroscope data.",
+        "NSBluetoothAlwaysUsageDescription": "This app needs Bluetooth access to scan for nearby BLE devices and beacons.",
+        "NSBluetoothPeripheralUsageDescription": "This app needs Bluetooth access to scan for nearby BLE devices and beacons.",
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true,
+          "NSAllowsLocalNetworking": true
+        }
+      }
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
-      "edgeToEdgeEnabled": true
+      "edgeToEdgeEnabled": true,
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "BLUETOOTH",
+        "BLUETOOTH_ADMIN",
+        "BLUETOOTH_SCAN",
+        "BLUETOOTH_CONNECT"
+      ],
+      "package": "com.gnrl.logger"
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "This app needs access to your location to log GPS coordinates."
+        }
+      ],
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "This app needs access to motion sensors to log accelerometer and gyroscope data."
+        }
+      ],
+      "expo-sqlite",
+      [
+        "react-native-ble-plx",
+        {
+          "isBackgroundEnabled": false,
+          "modes": ["central"],
+          "bluetoothAlwaysPermission": "This app needs Bluetooth access to scan for nearby BLE devices and beacons."
+        }
+      ]
+    ]
   }
 }

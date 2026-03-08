@@ -1,20 +1,32 @@
+import React, { useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { LoggingProvider } from './src/context/LoggingContext';
+import { SettingsProvider } from './src/context/SettingsContext';
+import { DataCacheProvider } from './src/context/DataCacheContext';
+import BackgroundServiceManager from './src/components/BackgroundServiceManager';
+import MainScreen from './src/screens/MainScreen';
+import SettingsScreen from './src/screens/SettingsScreen';
 
 export default function App() {
+  const [currentScreen, setCurrentScreen] = useState('main');
+
   return (
-    <View style={styles.container}>
-      <Text>Open up App.js to start working on your app!</Text>
-      <StatusBar style="auto" />
-    </View>
+    <SafeAreaProvider>
+      <SettingsProvider>
+        <DataCacheProvider>
+          <LoggingProvider>
+            <BackgroundServiceManager>
+              <StatusBar style="dark" />
+              {currentScreen === 'main' ? (
+                <MainScreen onSettingsPress={() => setCurrentScreen('settings')} />
+              ) : (
+                <SettingsScreen onBack={() => setCurrentScreen('main')} />
+              )}
+            </BackgroundServiceManager>
+          </LoggingProvider>
+        </DataCacheProvider>
+      </SettingsProvider>
+    </SafeAreaProvider>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});
