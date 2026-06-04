@@ -72,7 +72,7 @@ export default function Header({ onSettingsPress }) {
   return (
     <View style={styles.container}>
       <View style={styles.leftSection}>
-        <Text style={styles.title}>Sensor Logger</Text>
+        <Text style={styles.title}>SENSOR LOGGER</Text>
       </View>
 
       <View style={styles.centerSection}>
@@ -126,19 +126,22 @@ const styles = StyleSheet.create({
   title: {
     ...typography.heading1,
     color: colors.textPrimary,
-    fontSize: 18,
+    fontSize: 17,
   },
   statusBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
-    backgroundColor: colors.surfaceElevated,
+    backgroundColor: 'transparent',
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
     borderRadius: borderRadius.sm,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
   },
   statusBadgeActive: {
     backgroundColor: colors.recordingMuted,
+    borderColor: colors.recording,
   },
   dotContainer: {
     width: 10,

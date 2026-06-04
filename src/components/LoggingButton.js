@@ -10,7 +10,7 @@ export default function LoggingButton() {
 
   const handlePressIn = () => {
     Animated.spring(scaleAnim, {
-      toValue: 0.96,
+      toValue: 0.97,
       useNativeDriver: true,
     }).start();
   };
@@ -23,6 +23,10 @@ export default function LoggingButton() {
       useNativeDriver: true,
     }).start();
   };
+
+  // Idle  -> solid amber CTA (the one place amber is used as a fill: the primary action)
+  // Active -> red, signalling a live recording that can be stopped
+  const accent = isLogging ? colors.recording : colors.primary;
 
   return (
     <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
@@ -39,26 +43,31 @@ export default function LoggingButton() {
         accessibilityState={{ checked: isLogging }}
       >
         <View style={styles.content}>
-          <View style={[styles.iconContainer, isLogging && styles.iconContainerRecording]}>
+          <View
+            style={[
+              styles.iconContainer,
+              { backgroundColor: isLogging ? 'rgba(12,13,14,0.25)' : 'rgba(12,13,14,0.18)' },
+            ]}
+          >
             <Ionicons
               name={isLogging ? 'stop' : 'play'}
               size={18}
-              color={isLogging ? colors.recording : colors.primary}
+              color={colors.ink || colors.background}
             />
           </View>
           <View style={styles.textContainer}>
             <Text style={styles.buttonText}>
-              {isLogging ? 'Stop Recording' : 'Start Recording'}
+              {isLogging ? 'STOP RECORDING' : 'START RECORDING'}
             </Text>
             <Text style={styles.buttonHint}>
-              {isLogging ? 'Tap to stop sensor capture' : 'Tap to begin sensor capture'}
+              {isLogging ? 'Capturing sensor stream' : 'Begin sensor capture'}
             </Text>
           </View>
         </View>
         <Ionicons
-          name={isLogging ? 'pause-circle' : 'chevron-forward'}
+          name={isLogging ? 'radio-button-on' : 'chevron-forward'}
           size={22}
-          color={isLogging ? colors.recording : colors.primary}
+          color={colors.background}
         />
       </Pressable>
     </Animated.View>
@@ -70,19 +79,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: spacing.md,
+    paddingVertical: spacing.lg,
     paddingHorizontal: spacing.lg,
     borderRadius: borderRadius.md,
-    borderWidth: 1,
-    ...shadows.sm,
+    ...shadows.md,
   },
   buttonIdle: {
-    backgroundColor: colors.primaryMuted,
-    borderColor: colors.primary,
+    backgroundColor: colors.primary,
   },
   buttonRecording: {
-    backgroundColor: colors.recordingMuted,
-    borderColor: colors.recording,
+    backgroundColor: colors.recording,
   },
   content: {
     flexDirection: 'row',
@@ -90,26 +96,25 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   iconContainer: {
-    width: 40,
-    height: 40,
+    width: 42,
+    height: 42,
     borderRadius: borderRadius.sm,
-    backgroundColor: colors.primary + '20',
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  iconContainerRecording: {
-    backgroundColor: colors.recording + '20',
   },
   textContainer: {
     gap: 2,
   },
   buttonText: {
-    ...typography.body,
-    color: colors.textPrimary,
-    fontWeight: '600',
+    fontFamily: typography.heading2.fontFamily,
+    fontSize: 15,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    color: colors.background,
   },
   buttonHint: {
     ...typography.caption,
-    color: colors.textSecondary,
+    color: 'rgba(12,13,14,0.7)',
+    fontWeight: '600',
   },
 });

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -9,7 +9,7 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
-  Alert,
+  Animated,
   ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -23,6 +23,61 @@ const AUTH_TYPES = [
   { key: 'basic', label: 'Basic' },
   { key: 'header', label: 'Header' },
 ];
+
+const TOAST_VARIANTS = {
+  success: { color: colors.success, bg: colors.successMuted, icon: 'checkmark-circle' },
+  error: { color: colors.recording, bg: colors.recordingMuted, icon: 'alert-circle' },
+  info: { color: colors.info, bg: colors.infoMuted, icon: 'information-circle' },
+};
+
+// In-app themed toast: replaces native iOS Alert dialogs so feedback stays on
+// the dark Field Unit surface instead of breaking out to a system alert.
+function Toast({ toast, onHide }) {
+  const insets = useSafeAreaInsets();
+  const anim = useRef(new Animated.Value(0)).current;
+  const hideTimer = useRef(null);
+
+  useEffect(() => {
+    if (!toast) return;
+    Animated.timing(anim, {
+      toValue: 1,
+      duration: 220,
+      useNativeDriver: true,
+    }).start();
+    hideTimer.current = setTimeout(() => {
+      Animated.timing(anim, {
+        toValue: 0,
+        duration: 200,
+        useNativeDriver: true,
+      }).start(() => onHide());
+    }, 3200);
+    return () => clearTimeout(hideTimer.current);
+  }, [toast, anim, onHide]);
+
+  if (!toast) return null;
+  const variant = TOAST_VARIANTS[toast.type] || TOAST_VARIANTS.info;
+  const translateY = anim.interpolate({ inputRange: [0, 1], outputRange: [80, 0] });
+
+  return (
+    <Animated.View
+      pointerEvents="box-none"
+      style={[
+        styles.toastWrap,
+        { bottom: insets.bottom + spacing.lg, opacity: anim, transform: [{ translateY }] },
+      ]}
+    >
+      <View style={[styles.toast, { borderColor: variant.color, backgroundColor: variant.bg }]}>
+        <Ionicons name={variant.icon} size={18} color={variant.color} />
+        <View style={styles.toastTextWrap}>
+          {toast.title ? (
+            <Text style={[styles.toastTitle, { color: variant.color }]}>{toast.title}</Text>
+          ) : null}
+          <Text style={styles.toastMessage}>{toast.message}</Text>
+        </View>
+      </View>
+    </Animated.View>
+  );
+}
 
 export default function SettingsScreen({ onBack }) {
   const insets = useSafeAreaInsets();
@@ -53,6 +108,13 @@ export default function SettingsScreen({ onBack }) {
   const [authDraft, setAuthDraft] = useState(webhookAuth);
   const [fieldsDraft, setFieldsDraft] = useState(customFields);
   const [isTesting, setIsTesting] = useState(false);
+  const [toast, setToast] = useState(null);
+
+  const showToast = useCallback((type, title, message) => {
+    // Re-trigger animation even if a toast is already showing
+    setToast(null);
+    requestAnimationFrame(() => setToast({ type, title, message, key: Date.now() }));
+  }, []);
 
   const handleSaveUrl = () => {
     setWebhookUrl(urlInput.trim());
@@ -114,7 +176,7 @@ export default function SettingsScreen({ onBack }) {
 
   const handleTestWebhook = async () => {
     if (!urlInput.trim()) {
-      Alert.alert('Error', 'Please enter a webhook URL first');
+      showToast('error', 'Missing URL', 'Please enter a webhook URL first');
       return;
     }
 
@@ -145,9 +207,9 @@ export default function SettingsScreen({ onBack }) {
     setIsTesting(false);
 
     if (result.success) {
-      Alert.alert('Success', 'Webhook test successful!');
+      showToast('success', 'Webhook OK', 'Test request delivered successfully.');
     } else {
-      Alert.alert('Error', `Webhook test failed: ${result.error}`);
+      showToast('error', 'Webhook Failed', result.error || 'Could not reach the endpoint.');
     }
   };
 
@@ -209,7 +271,7 @@ export default function SettingsScreen({ onBack }) {
                 value={webhookEnabled}
                 onValueChange={setWebhookEnabled}
                 trackColor={{ false: colors.surfaceBorder, true: colors.primary }}
-                thumbColor={colors.surface}
+                thumbColor={colors.textPrimary}
               />
             </View>
 
@@ -378,10 +440,10 @@ export default function SettingsScreen({ onBack }) {
               disabled={isTesting}
             >
               {isTesting ? (
-                <ActivityIndicator color={colors.surface} size="small" />
+                <ActivityIndicator color={colors.ink} size="small" />
               ) : (
                 <>
-                  <Ionicons name="send" size={18} color={colors.surface} />
+                  <Ionicons name="send" size={18} color={colors.ink} />
                   <Text style={styles.testButtonText}>Test Webhook</Text>
                 </>
               )}
@@ -407,7 +469,7 @@ export default function SettingsScreen({ onBack }) {
                 value={deviceIdEnabled}
                 onValueChange={setDeviceIdEnabled}
                 trackColor={{ false: colors.surfaceBorder, true: colors.primary }}
-                thumbColor={colors.surface}
+                thumbColor={colors.textPrimary}
               />
             </View>
 
@@ -485,7 +547,7 @@ export default function SettingsScreen({ onBack }) {
                 value={backgroundLogging}
                 onValueChange={setBackgroundLogging}
                 trackColor={{ false: colors.surfaceBorder, true: colors.primary }}
-                thumbColor={colors.surface}
+                thumbColor={colors.textPrimary}
               />
             </View>
           </View>
@@ -573,6 +635,8 @@ export default function SettingsScreen({ onBack }) {
         </View>
       </ScrollView>
       </KeyboardAvoidingView>
+
+      <Toast toast={toast} onHide={() => setToast(null)} />
     </View>
   );
 }
@@ -682,18 +746,20 @@ const styles = StyleSheet.create({
   },
   testButtonText: {
     ...typography.body,
-    color: colors.surface,
-    fontWeight: '600',
+    color: colors.ink,
+    fontWeight: '700',
   },
   codeCard: {
-    backgroundColor: colors.textPrimary,
+    backgroundColor: colors.background,
     borderRadius: borderRadius.sm,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
     padding: spacing.md,
     marginTop: spacing.sm,
   },
   codeText: {
     ...typography.mono,
-    color: colors.background,
+    color: colors.success,
     fontSize: 12,
   },
   inputHint: {
@@ -850,5 +916,35 @@ const styles = StyleSheet.create({
   deviceInfoId: {
     fontFamily: 'monospace',
     fontSize: 10,
+  },
+  // In-app toast
+  toastWrap: {
+    position: 'absolute',
+    left: spacing.lg,
+    right: spacing.lg,
+    alignItems: 'center',
+  },
+  toast: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    width: '100%',
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.md,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    backgroundColor: colors.surface,
+  },
+  toastTextWrap: {
+    flex: 1,
+    gap: 1,
+  },
+  toastTitle: {
+    ...typography.label,
+    fontSize: 11,
+  },
+  toastMessage: {
+    ...typography.bodySmall,
+    color: colors.textPrimary,
   },
 });

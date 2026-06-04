@@ -32,15 +32,31 @@ function OpenStreetMap({ latitude, longitude, zoom = 15 }) {
       <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
       <style>
         * { margin: 0; padding: 0; }
-        html, body, #map { width: 100%; height: 100%; }
+        html, body, #map { width: 100%; height: 100%; background: #0C0D0E; }
         .leaflet-control-attribution { display: none; }
-        .custom-marker {
-          background: #06B6D4;
-          border: 3px solid #0F172A;
+        .custom-marker { position: relative; }
+        .custom-marker .pin {
+          position: absolute; top: 50%; left: 50%;
+          transform: translate(-50%, -50%);
+          background: #D9A938;
+          border: 2px solid #0C0D0E;
           border-radius: 50%;
-          width: 16px;
-          height: 16px;
-          box-shadow: 0 0 10px rgba(6, 182, 212, 0.5);
+          width: 14px;
+          height: 14px;
+          box-shadow: 0 0 8px rgba(217, 169, 56, 0.6);
+          z-index: 2;
+        }
+        .custom-marker .pulse {
+          position: absolute; top: 50%; left: 50%;
+          transform: translate(-50%, -50%);
+          width: 14px; height: 14px; border-radius: 50%;
+          background: rgba(217, 169, 56, 0.35);
+          animation: pulse 2s ease-out infinite;
+          z-index: 1;
+        }
+        @keyframes pulse {
+          0% { width: 14px; height: 14px; opacity: 0.7; }
+          100% { width: 56px; height: 56px; opacity: 0; }
         }
       </style>
     </head>
@@ -56,12 +72,14 @@ function OpenStreetMap({ latitude, longitude, zoom = 15 }) {
           doubleClickZoom: false
         }).setView([${latitude}, ${longitude}], ${zoom});
 
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png', {
           maxZoom: 19,
+          subdomains: 'abcd',
         }).addTo(map);
 
         var markerIcon = L.divIcon({
           className: 'custom-marker',
+          html: '<div class="pulse"></div><div class="pin"></div>',
           iconSize: [16, 16],
           iconAnchor: [8, 8]
         });
@@ -134,6 +152,14 @@ export default function LocationCard() {
       iconColor={colors.primary}
       status={isLogging && hasLocation}
       statusColor={isLogging && hasLocation ? colors.success : colors.idle}
+      rightContent={
+        hasLocation ? (
+          <View style={styles.fixBadge}>
+            <Ionicons name="navigate" size={10} color={colors.success} />
+            <Text style={styles.fixBadgeText}>GPS FIX</Text>
+          </View>
+        ) : null
+      }
     >
       {/* Map area */}
       <View style={styles.mapContainer}>
@@ -216,11 +242,29 @@ const styles = StyleSheet.create({
   coordText: {
     ...typography.monoSmall,
     color: colors.textPrimary,
-    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    backgroundColor: 'rgba(12, 13, 14, 0.88)',
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
     borderRadius: borderRadius.xs,
     overflow: 'hidden',
+  },
+  fixBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
+    borderRadius: borderRadius.xs,
+    borderWidth: 1,
+    borderColor: colors.success,
+    backgroundColor: colors.successMuted,
+  },
+  fixBadgeText: {
+    ...typography.label,
+    fontSize: 9,
+    color: colors.success,
   },
   metricsRow: {
     flexDirection: 'row',

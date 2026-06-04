@@ -54,7 +54,7 @@ export default function OtherSensorsCard() {
       icon="hardware-chip-outline"
       iconColor={colors.primary}
       rightContent={
-        <Text style={styles.sensorCount}>{availableSensors}/6</Text>
+        <Text style={styles.sensorCount}>{availableSensors}/6 ACTIVE</Text>
       }
     >
       <View style={styles.grid}>
@@ -113,7 +113,8 @@ export default function OtherSensorsCard() {
 
 const styles = StyleSheet.create({
   sensorCount: {
-    ...typography.caption,
+    ...typography.label,
+    fontSize: 10,
     color: colors.textMuted,
   },
   grid: {

@@ -58,6 +58,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.surfaceBorder,
   },
+  containerCompactWrap: {},
   containerCompact: {
     padding: spacing.md,
   },
@@ -79,14 +80,14 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   iconContainer: {
-    width: 24,
-    height: 24,
+    width: 26,
+    height: 26,
     borderRadius: borderRadius.xs,
     justifyContent: 'center',
     alignItems: 'center',
   },
   title: {
-    ...typography.label,
+    ...typography.heading2,
     color: colors.textSecondary,
   },
   titleCompact: {
