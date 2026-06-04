@@ -7,40 +7,109 @@ import {
   TouchableOpacity,
   StyleSheet,
   ScrollView,
+  KeyboardAvoidingView,
+  Platform,
   Alert,
   ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useSettings } from '../context/SettingsContext';
+import { useSettings, SYSTEM_VARIABLES } from '../context/SettingsContext';
 import { colors, typography, spacing, borderRadius } from '../theme';
+
+const AUTH_TYPES = [
+  { key: 'none', label: 'None' },
+  { key: 'bearer', label: 'Token' },
+  { key: 'basic', label: 'Basic' },
+  { key: 'header', label: 'Header' },
+];
 
 export default function SettingsScreen({ onBack }) {
   const insets = useSafeAreaInsets();
   const {
     webhookUrl,
+    webhookUrlHistory,
     webhookEnabled,
+    webhookAuth,
     deviceIdEnabled,
     customDeviceId,
     backgroundLogging,
+    customFields,
     deviceInfo,
     setWebhookUrl,
+    removeWebhookUrlFromHistory,
     setWebhookEnabled,
+    setWebhookAuth,
     setDeviceIdEnabled,
     setCustomDeviceId,
     setBackgroundLogging,
+    setCustomFields,
+    getCustomFields,
+    getDeviceIdentifier,
     postToWebhook,
   } = useSettings();
   const [urlInput, setUrlInput] = useState(webhookUrl);
   const [customIdInput, setCustomIdInput] = useState(customDeviceId);
+  const [authDraft, setAuthDraft] = useState(webhookAuth);
+  const [fieldsDraft, setFieldsDraft] = useState(customFields);
   const [isTesting, setIsTesting] = useState(false);
 
   const handleSaveUrl = () => {
     setWebhookUrl(urlInput.trim());
   };
 
+  const handleSelectHistoryUrl = (url) => {
+    setUrlInput(url);
+    setWebhookUrl(url);
+  };
+
+  const handleAuthTypeChange = (type) => {
+    const next = { ...authDraft, type };
+    setAuthDraft(next);
+    setWebhookAuth(next);
+  };
+
+  const handleAuthFieldChange = (field, value) => {
+    const next = { ...authDraft, [field]: value };
+    setAuthDraft(next);
+    // Persist immediately rather than relying on onBlur — tapping "Test Webhook"
+    // (or backgrounding) may not blur a focused field first, which previously
+    // left the token unsaved and sent requests with no Authorization header.
+    setWebhookAuth(next);
+  };
+
+  const handleSaveAuth = () => {
+    setWebhookAuth(authDraft);
+  };
+
   const handleSaveCustomId = () => {
     setCustomDeviceId(customIdInput.trim());
+  };
+
+  // Persist custom fields on every edit. Like the auth fields above, relying on
+  // onBlur is unsafe here — the field may still be focused when logging starts.
+  const updateFields = (next) => {
+    setFieldsDraft(next);
+    setCustomFields(next);
+  };
+
+  const handleFieldChange = (index, prop, value) => {
+    updateFields(fieldsDraft.map((f, i) => (i === index ? { ...f, [prop]: value } : f)));
+  };
+
+  const handleAddField = () => {
+    updateFields([...fieldsDraft, { key: '', value: '' }]);
+  };
+
+  const handleRemoveField = (index) => {
+    updateFields(fieldsDraft.filter((_, i) => i !== index));
+  };
+
+  // Append a {{token}} to a field's value so it resolves to the live system
+  // value when the payload is sent.
+  const handleInsertVariable = (index, token) => {
+    const current = fieldsDraft[index]?.value ?? '';
+    handleFieldChange(index, 'value', `${current}{{${token}}}`);
   };
 
   const handleTestWebhook = async () => {
@@ -82,6 +151,22 @@ export default function SettingsScreen({ onBack }) {
     }
   };
 
+  // Representative payload for the live preview. Mirrors the real batch shape
+  // built in useWebhookPoster, with custom fields resolved to current values.
+  const previewJson = JSON.stringify(
+    {
+      formData: {
+        batchId: 'uuid',
+        count: 1,
+        device: deviceIdEnabled ? getDeviceIdentifier() : null,
+        customFields: getCustomFields(),
+        readings: [{ timestamp: 'ISO8601', sensors: { '…': '…' } }],
+      },
+    },
+    null,
+    2
+  );
+
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
@@ -92,12 +177,19 @@ export default function SettingsScreen({ onBack }) {
         <View style={styles.placeholder} />
       </View>
 
+      <KeyboardAvoidingView
+        style={styles.scrollView}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={insets.top + 56}
+      >
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={[
           styles.scrollContent,
           { paddingBottom: insets.bottom + spacing.xxl },
         ]}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
       >
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Webhook Configuration</Text>
@@ -136,6 +228,148 @@ export default function SettingsScreen({ onBack }) {
                 autoCorrect={false}
                 keyboardType="url"
               />
+            </View>
+
+            {webhookUrlHistory.length > 0 && (
+              <View style={styles.historyContainer}>
+                <Text style={styles.inputLabel}>Recent Endpoints</Text>
+                {webhookUrlHistory.map((url) => (
+                  <View key={url} style={styles.historyRow}>
+                    <TouchableOpacity
+                      style={styles.historyUrlButton}
+                      onPress={() => handleSelectHistoryUrl(url)}
+                    >
+                      <Ionicons
+                        name={url === webhookUrl ? 'checkmark-circle' : 'time-outline'}
+                        size={16}
+                        color={url === webhookUrl ? colors.primary : colors.textMuted}
+                      />
+                      <Text style={styles.historyUrlText} numberOfLines={1}>
+                        {url}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.historyRemoveButton}
+                      onPress={() => removeWebhookUrlFromHistory(url)}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                      <Ionicons name="close" size={16} color={colors.textMuted} />
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </View>
+            )}
+
+            <View style={styles.divider} />
+
+            <View style={styles.inputContainer}>
+              <Text style={styles.inputLabel}>Authentication</Text>
+              <View style={styles.authTypeRow}>
+                {AUTH_TYPES.map((opt) => {
+                  const active = authDraft.type === opt.key;
+                  return (
+                    <TouchableOpacity
+                      key={opt.key}
+                      style={[styles.authTypeButton, active && styles.authTypeButtonActive]}
+                      onPress={() => handleAuthTypeChange(opt.key)}
+                    >
+                      <Text
+                        style={[styles.authTypeText, active && styles.authTypeTextActive]}
+                      >
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {authDraft.type === 'bearer' && (
+                <>
+                  <TextInput
+                    style={[styles.input, styles.authInput]}
+                    value={authDraft.token}
+                    onChangeText={(v) => handleAuthFieldChange('token', v)}
+                    onBlur={handleSaveAuth}
+                    placeholder="Token"
+                    placeholderTextColor={colors.textMuted}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    secureTextEntry
+                  />
+                  {/* Reflects the PERSISTED token (webhookAuth), not the draft, so it
+                      confirms what will actually be sent on the Authorization header. */}
+                  <View style={styles.authSavedRow}>
+                    <Ionicons
+                      name={webhookAuth.token ? 'checkmark-circle' : 'alert-circle-outline'}
+                      size={14}
+                      color={webhookAuth.token ? colors.primary : colors.warning || colors.textMuted}
+                    />
+                    <Text style={styles.authSavedText}>
+                      {webhookAuth.token
+                        ? `Token saved (${webhookAuth.token.length} characters)`
+                        : 'No token saved — type or paste your token above'}
+                    </Text>
+                  </View>
+                </>
+              )}
+
+              {authDraft.type === 'basic' && (
+                <>
+                  <TextInput
+                    style={[styles.input, styles.authInput]}
+                    value={authDraft.username}
+                    onChangeText={(v) => handleAuthFieldChange('username', v)}
+                    onBlur={handleSaveAuth}
+                    placeholder="Username"
+                    placeholderTextColor={colors.textMuted}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                  />
+                  <TextInput
+                    style={[styles.input, styles.authInput]}
+                    value={authDraft.password}
+                    onChangeText={(v) => handleAuthFieldChange('password', v)}
+                    onBlur={handleSaveAuth}
+                    placeholder="Password"
+                    placeholderTextColor={colors.textMuted}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    secureTextEntry
+                  />
+                </>
+              )}
+
+              {authDraft.type === 'header' && (
+                <>
+                  <TextInput
+                    style={[styles.input, styles.authInput]}
+                    value={authDraft.headerName}
+                    onChangeText={(v) => handleAuthFieldChange('headerName', v)}
+                    onBlur={handleSaveAuth}
+                    placeholder="Header name (e.g. X-API-Key)"
+                    placeholderTextColor={colors.textMuted}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                  />
+                  <TextInput
+                    style={[styles.input, styles.authInput]}
+                    value={authDraft.headerValue}
+                    onChangeText={(v) => handleAuthFieldChange('headerValue', v)}
+                    onBlur={handleSaveAuth}
+                    placeholder="Header value"
+                    placeholderTextColor={colors.textMuted}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    secureTextEntry
+                  />
+                </>
+              )}
+
+              {authDraft.type !== 'none' && (
+                <Text style={styles.inputHint}>
+                  Sent as an HTTP header with every webhook request.
+                </Text>
+              )}
             </View>
 
             <TouchableOpacity
@@ -258,27 +492,87 @@ export default function SettingsScreen({ onBack }) {
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Webhook Payload Format</Text>
-          <View style={styles.codeCard}>
-            <Text style={styles.codeText}>
-{`{
-  "formData": {
-    "batchId": "uuid",
-    "device": {
-      "installationId": "...",
-      "deviceName": "...",
-      "deviceModel": "..."
-    },
-    "readings": [{
-      "timestamp": "ISO8601",
-      "sensors": { ... }
-    }]
-  }
-}`}
+          <Text style={styles.sectionTitle}>Custom Payload Fields</Text>
+          <Text style={styles.sectionDescription}>
+            Add your own key/value pairs to every webhook payload (under formData.customFields).
+          </Text>
+
+          <View style={styles.card}>
+            {fieldsDraft.length === 0 ? (
+              <Text style={styles.emptyFieldsText}>No custom fields yet.</Text>
+            ) : (
+              fieldsDraft.map((field, index) => (
+                <View key={index} style={styles.fieldGroup}>
+                  <View style={styles.fieldRow}>
+                    <TextInput
+                      style={[styles.input, styles.fieldKeyInput]}
+                      value={field.key}
+                      onChangeText={(v) => handleFieldChange(index, 'key', v)}
+                      placeholder="Key"
+                      placeholderTextColor={colors.textMuted}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                    />
+                    <TextInput
+                      style={[styles.input, styles.fieldValueInput]}
+                      value={field.value}
+                      onChangeText={(v) => handleFieldChange(index, 'value', v)}
+                      placeholder="Value or {{variable}}"
+                      placeholderTextColor={colors.textMuted}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                    />
+                    <TouchableOpacity
+                      style={styles.fieldRemoveButton}
+                      onPress={() => handleRemoveField(index)}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                      <Ionicons name="trash-outline" size={18} color={colors.textMuted} />
+                    </TouchableOpacity>
+                  </View>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    keyboardShouldPersistTaps="handled"
+                    contentContainerStyle={styles.varChipRow}
+                  >
+                    {SYSTEM_VARIABLES.map((v) => (
+                      <TouchableOpacity
+                        key={v.token}
+                        style={styles.varChip}
+                        onPress={() => handleInsertVariable(index, v.token)}
+                      >
+                        <Text style={styles.varChipText}>{v.label}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                </View>
+              ))
+            )}
+
+            <TouchableOpacity style={styles.addFieldButton} onPress={handleAddField}>
+              <Ionicons name="add" size={18} color={colors.primary} />
+              <Text style={styles.addFieldButtonText}>Add Field</Text>
+            </TouchableOpacity>
+
+            <Text style={styles.inputHint}>
+              Tap a chip to insert a system variable. Values support {'{{variable}}'} templates,
+              resolved when data is sent. Blank keys are ignored; duplicate keys: last one wins.
             </Text>
           </View>
         </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Webhook Payload Format</Text>
+          <Text style={styles.sectionDescription}>
+            Live preview — custom fields show their resolved values.
+          </Text>
+          <View style={styles.codeCard}>
+            <Text style={styles.codeText}>{previewJson}</Text>
+          </View>
+        </View>
       </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 }
@@ -406,6 +700,131 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.textMuted,
     marginTop: spacing.xs,
+  },
+  emptyFieldsText: {
+    ...typography.bodySmall,
+    color: colors.textMuted,
+    marginBottom: spacing.sm,
+  },
+  fieldGroup: {
+    marginBottom: spacing.md,
+  },
+  fieldRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  varChipRow: {
+    gap: spacing.xs,
+    paddingTop: spacing.xs,
+    paddingRight: spacing.sm,
+  },
+  varChip: {
+    paddingVertical: 4,
+    paddingHorizontal: spacing.sm,
+    borderRadius: borderRadius.sm,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+    backgroundColor: colors.background,
+  },
+  varChipText: {
+    ...typography.caption,
+    color: colors.textSecondary,
+  },
+  fieldKeyInput: {
+    flex: 1,
+  },
+  fieldValueInput: {
+    flex: 1.4,
+  },
+  fieldRemoveButton: {
+    padding: spacing.xs,
+  },
+  addFieldButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.sm,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    borderStyle: 'dashed',
+    marginTop: spacing.xs,
+  },
+  addFieldButtonText: {
+    ...typography.bodySmall,
+    color: colors.primary,
+    fontWeight: '600',
+  },
+  historyContainer: {
+    gap: spacing.xs,
+    marginTop: spacing.md,
+  },
+  historyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.background,
+    borderRadius: borderRadius.sm,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+  },
+  historyUrlButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.sm,
+  },
+  historyUrlText: {
+    ...typography.bodySmall,
+    color: colors.textSecondary,
+    flex: 1,
+  },
+  historyRemoveButton: {
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.sm,
+  },
+  authTypeRow: {
+    flexDirection: 'row',
+    gap: spacing.xs,
+    marginTop: spacing.xs,
+  },
+  authTypeButton: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.sm,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+    backgroundColor: colors.background,
+  },
+  authTypeButtonActive: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primaryMuted,
+  },
+  authTypeText: {
+    ...typography.bodySmall,
+    color: colors.textSecondary,
+    fontWeight: '500',
+  },
+  authTypeTextActive: {
+    color: colors.textPrimary,
+    fontWeight: '600',
+  },
+  authInput: {
+    marginTop: spacing.sm,
+  },
+  authSavedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    marginTop: spacing.xs,
+  },
+  authSavedText: {
+    ...typography.caption,
+    color: colors.textSecondary,
   },
   deviceInfoContainer: {
     backgroundColor: colors.background,

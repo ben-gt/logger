@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
+import { File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
 import { sensorDb } from '../services/SensorDatabase';
 
 const DataCacheContext = createContext(null);
@@ -156,6 +158,57 @@ export function DataCacheProvider({ children }) {
     await flushBuffer();
   }, [flushBuffer]);
 
+  // Write all un-synced readings to a JSON file on the device and, when
+  // possible, open the share sheet so the user can save/send it. Useful as a
+  // fallback when the webhook sync keeps failing.
+  const exportPendingToFile = useCallback(async () => {
+    try {
+      // Make sure anything buffered in memory lands in the DB first.
+      await forceFlush();
+
+      const readings = await sensorDb.getAllReadings();
+      if (readings.length === 0) {
+        return { success: false, error: 'No pending readings to export' };
+      }
+
+      const exportedAt = new Date();
+      const payload = {
+        exportedAt: exportedAt.toISOString(),
+        count: readings.length,
+        source: 'Sensor Logger',
+        readings,
+      };
+
+      // Filesystem-safe timestamp, e.g. 2026-06-04T20-54-37
+      const stamp = exportedAt.toISOString().replace(/:/g, '-').split('.')[0];
+      const filename = `sensor-readings-${stamp}.json`;
+
+      const file = new File(Paths.document, filename);
+      file.create({ overwrite: true });
+      file.write(JSON.stringify(payload, null, 2));
+
+      let shared = false;
+      try {
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(file.uri, {
+            mimeType: 'application/json',
+            dialogTitle: 'Export sensor readings',
+            UTI: 'public.json',
+          });
+          shared = true;
+        }
+      } catch (shareError) {
+        // The file is already written; sharing is best-effort.
+        console.warn('[DataCache] Share failed, file still saved:', shareError);
+      }
+
+      return { success: true, count: readings.length, uri: file.uri, filename, shared };
+    } catch (error) {
+      console.error('[DataCache] Export failed:', error);
+      return { success: false, error: error.message };
+    }
+  }, [forceFlush]);
+
   const value = {
     counts,
     pendingCount: counts.pending + counts.failed,
@@ -170,6 +223,7 @@ export function DataCacheProvider({ children }) {
     refreshCounts,
     clearAll,
     forceFlush,
+    exportPendingToFile,
   };
 
   return (

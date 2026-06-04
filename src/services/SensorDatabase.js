@@ -121,6 +121,31 @@ class SensorDatabase {
     }
   }
 
+  async getAllReadings() {
+    await this.init();
+
+    try {
+      // Everything still in the table is un-synced (sent readings are deleted),
+      // so export the whole queue regardless of status.
+      const readings = await this.db.getAllAsync(
+        `SELECT id, timestamp, data, retry_count, status
+         FROM readings
+         ORDER BY timestamp ASC`
+      );
+
+      return readings.map(r => ({
+        id: r.id,
+        timestamp: r.timestamp,
+        status: r.status,
+        retryCount: r.retry_count,
+        ...JSON.parse(r.data),
+      }));
+    } catch (error) {
+      console.error('[SensorDB] Failed to get all readings:', error);
+      throw error;
+    }
+  }
+
   async markAsSending(ids, batchId) {
     await this.init();
     if (!ids || ids.length === 0) return;

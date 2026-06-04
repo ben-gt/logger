@@ -13,7 +13,7 @@ const BASE_RETRY_DELAY = 1000; // Start with 1 second
 
 export default function useWebhookPoster() {
   const { isLogging, currentData } = useLogging();
-  const { webhookEnabled, webhookUrl, getDeviceIdentifier } = useSettings();
+  const { webhookEnabled, webhookUrl, getDeviceIdentifier, getCustomFields, getAuthHeaders } = useSettings();
   const {
     addReading,
     getBatch,
@@ -157,6 +157,7 @@ export default function useWebhookPoster() {
       console.log('[Webhook] Posting batch of', batch.length, 'readings');
 
       const deviceIdentifier = getDeviceIdentifier();
+      const customFields = getCustomFields();
 
       const payload = {
         formId: 'sensor-logger',
@@ -165,6 +166,7 @@ export default function useWebhookPoster() {
           batchId,
           count: batch.length,
           device: deviceIdentifier,
+          customFields,
           readings: batch.map(r => ({
             id: r.id,
             timestamp: r.timestamp,
@@ -196,6 +198,7 @@ export default function useWebhookPoster() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          ...getAuthHeaders(),
         },
         body: JSON.stringify(payload),
         signal: controller.signal,
@@ -277,7 +280,7 @@ export default function useWebhookPoster() {
     } finally {
       isPostingRef.current = false;
     }
-  }, [webhookEnabled, webhookUrl, isInitialized, getBatch, markBatchSending, markBatchSent, markBatchFailed]);
+  }, [webhookEnabled, webhookUrl, isInitialized, getBatch, markBatchSending, markBatchSent, markBatchFailed, getDeviceIdentifier, getCustomFields, getAuthHeaders]);
 
   // Sync loop with retry logic
   const runSyncLoop = useCallback(async () => {

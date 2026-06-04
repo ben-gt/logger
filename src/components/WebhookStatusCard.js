@@ -1,14 +1,18 @@
-import React, { useEffect, useRef, useMemo, memo } from 'react';
+import React, { useEffect, useRef, useMemo, useState, memo } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   Animated,
   Easing,
+  TouchableOpacity,
+  ActivityIndicator,
+  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Card from './Card';
 import { useSettings } from '../context/SettingsContext';
+import { useDataCache } from '../context/DataCacheContext';
 import { useWebhookPoster } from '../hooks';
 import { colors, typography, spacing, borderRadius } from '../theme';
 
@@ -292,6 +296,7 @@ const ErrorMessage = memo(function ErrorMessage({ message, visible }) {
 // Main component
 function WebhookStatusCard() {
   const { webhookEnabled, webhookUrl } = useSettings();
+  const { exportPendingToFile } = useDataCache();
   const {
     pendingCount: rawPendingCount,
     isPosting,
@@ -300,8 +305,25 @@ function WebhookStatusCard() {
     totalSent,
   } = useWebhookPoster();
 
+  const [isExporting, setIsExporting] = useState(false);
+
   // Debounce pending count to reduce flicker during rapid updates
   const pendingCount = useDebouncedValue(rawPendingCount, 250);
+
+  const handleExport = async () => {
+    setIsExporting(true);
+    const result = await exportPendingToFile();
+    setIsExporting(false);
+
+    if (result.success) {
+      // When the share sheet opened, the user already got feedback there.
+      if (!result.shared) {
+        Alert.alert('Saved', `${result.count} readings saved to ${result.filename}`);
+      }
+    } else {
+      Alert.alert('Export failed', result.error || 'Could not export readings');
+    }
+  };
 
   // Memoize status type to prevent unnecessary re-renders
   const statusType = useMemo(
@@ -377,6 +399,36 @@ function WebhookStatusCard() {
           />
           <ErrorMessage message={lastError} visible={showError} />
         </View>
+
+        {/* Export fallback - save unsynced readings to a file when sync is failing */}
+        {pendingCount > 0 && (
+          <TouchableOpacity
+            style={[styles.exportButton, showError && styles.exportButtonError]}
+            onPress={handleExport}
+            disabled={isExporting}
+            activeOpacity={0.7}
+          >
+            {isExporting ? (
+              <ActivityIndicator
+                size="small"
+                color={showError ? colors.recording : colors.primary}
+              />
+            ) : (
+              <>
+                <Ionicons
+                  name="download-outline"
+                  size={14}
+                  color={showError ? colors.recording : colors.primary}
+                />
+                <Text
+                  style={[styles.exportButtonText, showError && styles.exportButtonTextError]}
+                >
+                  Save {pendingCount} pending to device
+                </Text>
+              </>
+            )}
+          </TouchableOpacity>
+        )}
       </View>
     </Card>
   );
@@ -503,6 +555,32 @@ const styles = StyleSheet.create({
     height: 4,
     borderRadius: 2,
     backgroundColor: colors.primary,
+  },
+
+  // Export button
+  exportButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.sm,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+    backgroundColor: colors.background,
+    minHeight: 34,
+  },
+  exportButtonError: {
+    borderColor: colors.recording,
+    backgroundColor: colors.recordingMuted,
+  },
+  exportButtonText: {
+    ...typography.caption,
+    color: colors.primary,
+    fontWeight: '600',
+  },
+  exportButtonTextError: {
+    color: colors.recording,
   },
 
   // Error
